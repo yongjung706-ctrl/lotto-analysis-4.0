@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>로또 분석기 4.0 | 백테스트 검증 엔진 · 분산 최적화</title>
+<meta name="description" content="전체 회차 통계, 백테스트로 검증한 가중 엔진, 조합 분산 최적화, 추천 이력 자동 채점을 제공하는 로또 분석기 4.0">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="site-header">
+  <div class="header-inner">
+    <div class="brand">
+      <span class="brand-logo">6<span>/45</span></span>
+      <div>
+        <strong>로또 분석기 <b>4.0</b></strong>
+        <small>백테스트 검증 엔진 · 조합 분산 최적화</small>
+      </div>
+    </div>
+    <div class="header-actions">
+      <span class="pill" id="data-pill">내장 데이터 확인 중…</span>
+      <button class="btn btn-ghost" id="btn-update" type="button">회차 업데이트</button>
+    </div>
+  </div>
+</header>
+
+<nav class="nav" aria-label="주요 메뉴">
+  <div class="nav-inner">
+    <button class="nav-btn active" data-tab="dashboard" type="button">대시보드</button>
+    <button class="nav-btn" data-tab="generator" type="button">번호 만들기</button>
+    <button class="nav-btn" data-tab="backtest" type="button">백테스트 검증</button>
+    <button class="nav-btn" data-tab="history" type="button">추천 이력 <span class="badge" id="history-badge">0</span></button>
+  </div>
+</nav>
+
+<main id="main">
+  <!-- ============ 대시보드 ============ -->
+  <section class="tab active" id="tab-dashboard">
+    <div class="hero card">
+      <div class="hero-left">
+        <span class="eyebrow">최신 당첨 결과</span>
+        <h1 id="hero-title">제0회 당첨번호</h1>
+        <p class="muted" id="hero-date"></p>
+        <div class="balls large" id="hero-balls"></div>
+      </div>
+      <div class="hero-right">
+        <span class="eyebrow">다음 추첨</span>
+        <h2 id="next-round-title">제0회</h2>
+        <p class="muted" id="next-round-date"></p>
+        <div class="hero-cta">
+          <button class="btn btn-primary" id="btn-quick-pick" type="button">4.0 엔진으로 번호 받기</button>
+          <button class="btn btn-ghost" id="btn-go-generator" type="button">조건 직접 설정</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="kpi-grid">
+      <div class="kpi card"><span class="kpi-label">전체 분석 회차</span><strong id="kpi-rounds">-</strong><small id="kpi-range">-</small></div>
+      <div class="kpi card"><span class="kpi-label">백테스트 1위 전략</span><strong id="kpi-best">-</strong><small id="kpi-best-sub">계산 중…</small></div>
+      <div class="kpi card"><span class="kpi-label">최근 50회 최다 번호</span><strong id="kpi-hot">-</strong><small id="kpi-hot-sub">-</small></div>
+      <div class="kpi card"><span class="kpi-label">저장한 추천</span><strong id="kpi-saved">0</strong><small id="kpi-saved-sub">당첨 확인 대기</small></div>
+    </div>
+
+    <div class="two-col">
+      <div class="card">
+        <div class="card-head">
+          <h3>이번 주 추천번호 <span class="tag">4.0 자동 엔진</span></h3>
+          <span class="muted small" id="quick-strategy-note"></span>
+        </div>
+        <p class="muted small">백테스트에서 가장 좋은 성적을 낸 가중치와 분산 최적화를 적용한 5게임입니다.</p>
+        <div id="quick-games" class="game-list"></div>
+        <div class="row-actions">
+          <button class="btn btn-primary" id="btn-save-quick" type="button">5게임 모두 저장</button>
+          <button class="btn btn-ghost" id="btn-reroll-quick" type="button">다시 만들기</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h3>번호별 출현 현황</h3><span class="muted small">전체 / 최근 50회</span></div>
+        <div class="freq-grid" id="freq-grid"></div>
+        <p class="muted small">막대는 최근 50회 출현 횟수입니다. 회색 숫자는 전체 회차 출현 횟수입니다.</p>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <h3>최근 당첨번호</h3>
+        <span class="muted small">최신 12회 · 보너스 포함</span>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table" id="recent-table">
+          <thead><tr><th>회차</th><th>추첨일</th><th>당첨번호</th><th>보너스</th><th>합계</th><th>홀:짝</th><th>연속</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+
+    <details class="card update-panel" id="update-panel">
+      <summary><strong>새 회차 직접 추가</strong> <span class="muted small">오프라인에서도 최신 당첨번호를 반영할 수 있습니다.</span></summary>
+      <form id="add-draw-form" class="update-form">
+        <label>회차 <input type="number" id="add-round" min="1" required></label>
+        <label>추첨일 <input type="date" id="add-date" required></label>
+        <label class="wide">당첨번호 6개 <input type="text" id="add-numbers" placeholder="예: 3 11 18 24 35 42" required></label>
+        <label>보너스 <input type="number" id="add-bonus" min="1" max="45" required></label>
+        <button class="btn btn-primary" type="submit">회차 추가</button>
+      </form>
+      <p class="muted small" id="update-note"></p>
+    </details>
+  </section>
+
+  <!-- ============ 번호 만들기 ============ -->
+  <section class="tab" id="tab-generator">
+    <div class="gen-layout">
+      <div class="card gen-controls">
+        <div class="card-head"><h3>조합 조건</h3><span class="tag">엔진 4.0</span></div>
+
+        <div class="field-grid">
+          <label>대상 회차
+            <select id="gen-round"></select>
+          </label>
+          <label>생성 게임 수
+            <select id="gen-count">
+              <option>1</option><option>3</option><option selected>5</option><option>7</option><option>10</option>
+            </select>
+          </label>
+          <label class="wide">추천 방식
+            <select id="gen-strategy">
+              <option value="auto">자동 선택 — 백테스트 1위 가중치 (권장)</option>
+              <option value="blend">혼합 — 감쇠빈도 + 최근흐름 + 미출현</option>
+              <option value="decay">감쇠 빈도 — 최근 가중치 중심</option>
+              <option value="hot">최근 흐름 — 최근 30회 빈도</option>
+              <option value="gap">미출현 — 오래 안 나온 번호</option>
+              <option value="contrarian">역추세 — 최근 적게 나온 번호</option>
+              <option value="random">구조 최적화 무작위 — 점수 없이 균형·분산만 적용</option>
+            </select>
+          </label>
+          <label>홀짝 비율
+            <select id="gen-odd">
+              <option value="auto" selected>자동 — 2:4 ~ 4:2 허용</option>
+              <option value="3:3">3:3 고정</option>
+              <option value="balanced">2:4 또는 4:2만</option>
+              <option value="any">제한 없음</option>
+            </select>
+          </label>
+          <label>연속번호 최대 쌍
+            <select id="gen-consec">
+              <option value="0">0쌍 (연속 금지)</option>
+              <option value="1" selected>1쌍까지</option>
+              <option value="2">2쌍까지</option>
+              <option value="6">제한 없음</option>
+            </select>
+          </label>
+          <label>합계 최소 <input type="number" id="gen-sum-min" value="100" min="21" max="255"></label>
+          <label>합계 최대 <input type="number" id="gen-sum-max" value="175" min="21" max="255"></label>
+          <label>구간 최대 개수
+            <select id="gen-decade">
+              <option value="2">2개</option>
+              <option value="3" selected>3개</option>
+              <option value="4">4개</option>
+              <option value="6">제한 없음</option>
+            </select>
+          </label>
+          <label class="check-label"><input type="checkbox" id="gen-disperse" checked> 조합 간 분산 최적화 (최대 3개 공유)</label>
+        </div>
+
+        <div class="picker-head">
+          <strong>고정수 / 제외수</strong>
+          <span class="muted small">번호를 클릭하면 <b class="c-fixed">고정</b> → <b class="c-excl">제외</b> → 해제 순서로 바뀝니다.</span>
+        </div>
+        <div class="pick-grid" id="pick-grid"></div>
+        <div class="picker-summary">
+          <span>고정수: <b id="fixed-list">없음</b></span>
+          <span>제외수: <b id="excl-list">없음</b></span>
+          <button class="btn btn-ghost btn-sm" id="btn-reset-picks" type="button">초기화</button>
+        </div>
+
+        <div class="row-actions">
+          <button class="btn btn-primary btn-lg" id="btn-generate" type="button">번호 생성</button>
+        </div>
+        <p class="muted small" id="gen-message" role="status"></p>
+      </div>
+
+      <div class="card gen-results">
+        <div class="card-head">
+          <h3>생성 결과 <span class="tag" id="gen-result-count">0게임</span></h3>
+          <button class="btn btn-ghost btn-sm" id="btn-save-all" type="button">전체 저장</button>
+        </div>
+        <p class="muted small" id="gen-result-note">조건을 정하고 번호 생성을 누르세요.</p>
+        <div id="gen-games" class="game-list"></div>
+        <div class="row-actions">
+          <button class="btn btn-ghost" id="btn-go-history" type="button">저장한 이력 보기</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 백테스트 검증 ============ -->
+  <section class="tab" id="tab-backtest">
+    <div class="card">
+      <div class="card-head">
+        <h3>워크포워드 백테스트</h3>
+        <span class="tag" id="bt-window-tag">계산 중…</span>
+      </div>
+      <p class="muted" id="bt-desc">
+        각 회차의 점수는 <b>그 회차 이전 데이터만</b>으로 계산하고, 같은 무작위 시드로 방식을 공정하게 비교합니다.
+        앞선 구간(학습)에서 1위를 고르고, 뒤 구간(홀드아웃)에서 실제 성적을 확인합니다.
+      </p>
+      <div id="bt-loading" class="bt-loading">백테스트 계산 중…</div>
+      <div id="bt-result" hidden>
+        <div class="kpi-grid three">
+          <div class="kpi"><span class="kpi-label">1위 전략 (학습 구간)</span><strong id="bt-best-name">-</strong><small id="bt-best-desc">-</small></div>
+          <div class="kpi"><span class="kpi-label">홀드아웃 3개 이상 적중률</span><strong id="bt-best-rate">-</strong><small id="bt-base-rate">이론 기대 2.38%</small></div>
+          <div class="kpi"><span class="kpi-label">홀드아웃 게임당 평균 일치</span><strong id="bt-best-avg">-</strong><small>이론 기대 0.80개</small></div>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table" id="bt-table">
+            <thead>
+              <tr>
+                <th>전략</th>
+                <th>학습 평균 일치</th>
+                <th>학습 3+ 적중률</th>
+                <th>홀드아웃 평균 일치</th>
+                <th>홀드아웃 3+ 적중률</th>
+                <th>홀드아웃 4+ 적중률</th>
+                <th>최고 일치</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <div class="callout">
+          <strong>해석 포인트</strong>
+          <p>로또는 독립 추첨이라 어떤 방식도 1등 확률(1/8,145,060) 자체를 바꾸지 못합니다.
+          이 백테스트는 <b>최근 흐름에 대한 가중치가 과거 구간에서 실제로 더 나았는지</b>를 확인하는 용도입니다.
+          차이가 이론 기대값(0.80개, 3+ 2.38%)과 비슷한 수준이면 우연 범위로 보는 것이 정확합니다.
+          4.0은 과장 대신 검증된 가중치와 분산 최적화로 <b>같은 번호 쏠림을 줄이고 기대 배당을 지키는 쪽</b>을 개선했습니다.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h3>방식별 점수 산정 공식</h3></div>
+      <div class="formula-grid">
+        <div><b>감쇠 빈도</b><p>최근 200회 출현에 반감기 25회 지수 가중치를 적용합니다.</p></div>
+        <div><b>최근 흐름</b><p>직전 30회 출현 횟수를 표준화해 반영합니다.</p></div>
+        <div><b>미출현</b><p>마지막 출현 이후 지난 회차 수를 표준화합니다.</p></div>
+        <div><b>구조 필터</b><p>합계 100~175, 홀짝 2:4~4:2, 연속 1쌍 이하, 한 구간 3개 이하.</p></div>
+        <div><b>분산 최적화</b><p>게임 간 최대 3개 공유, 새 두 번호·세 번호 묶음을 우선 선택합니다.</p></div>
+        <div><b>공정 비교</b><p>모든 전략에 같은 시드의 무작위성을 주입해 비교 편향을 줄입니다.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 추천 이력 ============ -->
+  <section class="tab" id="tab-history">
+    <div class="kpi-grid">
+      <div class="kpi card"><span class="kpi-label">저장한 추천</span><strong id="hs-total">0</strong><small>게임</small></div>
+      <div class="kpi card"><span class="kpi-label">결과 확인 완료</span><strong id="hs-checked">0</strong><small>추첨 완료 회차</small></div>
+      <div class="kpi card"><span class="kpi-label">3개 이상 일치</span><strong id="hs-hits">0</strong><small id="hs-hit-rate">-</small></div>
+      <div class="kpi card"><span class="kpi-label">게임당 평균 일치</span><strong id="hs-avg">-</strong><small>이론 기대 0.80개</small></div>
+    </div>
+    <div class="card">
+      <div class="card-head">
+        <h3>저장한 번호 조합</h3>
+        <div class="row-actions tight">
+          <button class="btn btn-ghost btn-sm" id="btn-export-csv" type="button">CSV 내보내기</button>
+          <button class="btn btn-ghost btn-sm" id="btn-clear-history" type="button">전체 삭제</button>
+        </div>
+      </div>
+      <p class="muted small">추첨이 끝난 회차는 당첨번호와 자동으로 대조해 등수를 표시합니다. 기록은 이 브라우저(localStorage)에만 저장됩니다.</p>
+      <div class="table-wrap">
+        <table class="data-table" id="history-table">
+          <thead><tr><th>회차</th><th>번호</th><th>방식</th><th>저장 시각</th><th>결과</th><th></th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <p class="muted small" id="history-empty">아직 저장한 추천이 없습니다. 번호 만들기에서 마음에 드는 조합을 저장해 보세요.</p>
+    </div>
+  </section>
+</main>
+
+<footer class="footer">
+  <p>로또 분석기 4.0 · 모든 조합의 당첨 확률은 동일하며, 통계 분석은 참고 자료입니다. 과도한 구매는 피하세요.</p>
+</footer>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
